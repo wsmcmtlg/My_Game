@@ -1,0 +1,24 @@
+# Python缓存
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# 游戏日志
+zha_debug.log
+*.log
+
+# 截图和临时图片
+screenshot*.png
+card_*.png
+cards/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 系统
+Thumbs.db
+.DS_Store
