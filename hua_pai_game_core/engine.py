@@ -592,14 +592,22 @@ class GameEngine:
         return self._check_self_hu(next_player)
 
     def _check_self_hu(self, player_idx: int) -> dict:
-        """自摸胡牌检查"""
+        """自摸胡牌检查（考虑已有牌组）"""
         player = self.players[player_idx]
         if not player.hu_eligible:
             self.state = GameState.PLAYER_DISCARD
             return {"action": "no_hu", "player": player_idx,
                     "must_discard": True}
 
-        hu_result = check_hu_direct(player.get_hand_for_analysis())
+        # 计算已有牌组数（明牌碰/招/泛 + 暗牌扎/穿）
+        pre_formed = len(player.open_melds) + sum(
+            1 for m in player.hidden_melds
+            if m.meld_type in (MeldType.ZHA, MeldType.CHUAN)
+        )
+        # 需要从手牌中组成的句数
+        melds_needed = 8 - pre_formed
+        # 传手牌和需要的句数给胡牌检测
+        hu_result = check_hu_direct(player.hand_cards, melds_needed)
         if hu_result["is_ting"]:
             if player.is_ai:
                 return self._handle_hu_declare(

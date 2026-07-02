@@ -253,6 +253,11 @@ class GameBridge:
             pass
         # 卡牌文字标签开关（默认隐藏）
         self.show_card_labels = False
+        # 结算/听牌面板
+        self.show_settle = False
+        self.settle_data = None
+        self.show_ting_info = False
+        self.ting_data = None
 
     def _init_fonts(self):
         """初始化字体"""
@@ -330,17 +335,17 @@ class GameBridge:
                     color = (80, 80, 80)
                 label = self.font_small.render(display_name, True, color)
                 card._label_surf = label
-                # 操作标记（碰/招/泛/铳）
+                # 操作标记（碰/招/泛/铳）- 缩小50%
                 card._tag_surfs = {}
+                tiny_font = pygame.font.Font(None, 24)
                 for tag_name, tag_color in [("碰", (80, 160, 255)), ("招", (80, 255, 80)),
                                              ("泛", (255, 160, 80)), ("铳", (255, 50, 50))]:
-                    t = self.font_small.render(tag_name, True, (255, 255, 255))
+                    t = tiny_font.render(tag_name, True, (255, 255, 255))
                     tw, th = t.get_size()
-                    # 创建带背景的surface
-                    tag_surf = pygame.Surface((tw + 4, th + 2), pygame.SRCALPHA)
-                    pygame.draw.rect(tag_surf, (*tag_color, 200),
-                                     (0, 0, tw + 4, th + 2), border_radius=3)
-                    tag_surf.blit(t, (2, 1))
+                    tag_surf = pygame.Surface((tw + 1, th), pygame.SRCALPHA)
+                    pygame.draw.rect(tag_surf, (*tag_color, 180),
+                                     (0, 0, tw + 1, th), border_radius=1)
+                    tag_surf.blit(t, (1, 0))
                     card._tag_surfs[tag_name] = tag_surf
             else:
                 card._label_surf = None
@@ -545,7 +550,7 @@ class GameBridge:
                     break
         elif action == "can_zha_chuan":
             self.human_waiting = True
-            self.human_actions = result.get("actions", []) + [{"action": "discard"}]
+            self.human_actions = result.get("actions", []) + [{"action": "pass"}]
             self.ai_acting = False
 
 
@@ -720,6 +725,10 @@ class GameBridge:
         self.human_waiting = False
         self.ai_acting = False
         self.buttons = []
+        # 自动显示结算表
+        if hasattr(self.engine, 'settle'):
+            self.settle_data = self.engine.settle()
+            self.show_settle = True
 
     # ============================================================
     # 渲染（参考网页版布局）
@@ -746,8 +755,17 @@ class GameBridge:
         if self.human_waiting:
             self._draw_action_buttons()
         # 游戏结束
+        if self.show_ting_info:
+            self._draw_ting_panel()
         if self.game_over_flag:
             self._draw_game_over()
+        if self.show_settle:
+            self._draw_settle_panel()
+        # 快捷键提示
+        if self.font_small:
+            help_text = "F:查听牌  T:结算  L:牌面文字"
+            surf = self.font_small.render(help_text, True, (120, 120, 110))
+            self.screen.blit(surf, (1100, 5))
         pygame.display.flip()
         self.clock.tick(30)
         
@@ -941,25 +959,11 @@ class GameBridge:
                 if card.img:
                     rotated = pygame.transform.rotate(card.img, 90)
                     self.screen.blit(rotated, (meld_x, meld_y))
-                # 操作标记
-                if self.font_small:
-                    tag_name = ""
-                    tag_color = (200, 200, 200)
-                    if meld_type == "PEN":
-                        tag_name = "碰"
-                        tag_color = (80, 160, 255)
-                    elif meld_type == "ZHAO":
-                        tag_name = "招"
-                        tag_color = (80, 255, 80)
-                    elif meld_type == "FAN":
-                        tag_name = "泛"
-                        tag_color = (255, 160, 80)
-                    if tag_name:
-                        t = self.font_small.render(tag_name, True, (255, 255, 255))
-                        tw, th = t.get_size()
-                        pygame.draw.rect(self.screen, (*tag_color, 200),
-                                         (meld_x + 2, meld_y + 2, tw + 4, th + 2), border_radius=3)
-                        self.screen.blit(t, (meld_x + 4, meld_y + 3))
+                # 操作标记（只显示在被碰/招/泛的旁家出牌上）
+                if self.font_small and card.tag:
+                    ts = card._tag_surfs.get(card.tag)
+                    if ts:
+                        self.screen.blit(ts, (meld_x + 2, meld_y + 2))
                 meld_y += 34
             meld_y += 6
         # 暗牌区（扎牌）- 用牌背显示，在明牌区下方
@@ -1024,25 +1028,11 @@ class GameBridge:
                 if card.img:
                     rotated = pygame.transform.rotate(card.img, 90)
                     self.screen.blit(rotated, (meld_x, meld_y))
-                # 操作标记
-                if self.font_small:
-                    tag_name = ""
-                    tag_color = (200, 200, 200)
-                    if meld_type == "PEN":
-                        tag_name = "碰"
-                        tag_color = (80, 160, 255)
-                    elif meld_type == "ZHAO":
-                        tag_name = "招"
-                        tag_color = (80, 255, 80)
-                    elif meld_type == "FAN":
-                        tag_name = "泛"
-                        tag_color = (255, 160, 80)
-                    if tag_name:
-                        t = self.font_small.render(tag_name, True, (255, 255, 255))
-                        tw, th = t.get_size()
-                        pygame.draw.rect(self.screen, (*tag_color, 200),
-                                         (meld_x + 2, meld_y + 2, tw + 4, th + 2), border_radius=3)
-                        self.screen.blit(t, (meld_x + 4, meld_y + 3))
+                # 操作标记（只显示在被碰/招/泛的旁家出牌上）
+                if self.font_small and card.tag:
+                    ts = card._tag_surfs.get(card.tag)
+                    if ts:
+                        self.screen.blit(ts, (meld_x + 2, meld_y + 2))
                 meld_y += 34
             meld_y += 6
         # 暗牌区（扎牌）- 用牌背显示，在明牌区下方
@@ -1057,25 +1047,28 @@ class GameBridge:
                 meld_y += 6
 
     def _draw_discard(self):
-        """中央弃牌区"""
-        # 半透明面板
+        """中央弃牌区 - 按出牌顺序排列"""
         self._draw_panel(300, 300, 700, 160, (0,0,0,80), (255,255,255,15))
         
-        # 收集所有玩家的弃牌
-        all_discards = []
+        # 用discard_log按出牌顺序排列
+        active_ids = set()
         for p in self.engine.players:
-            all_discards.extend(p.discard_pile)
+            for c in p.discard_pile:
+                active_ids.add(c.id)
         
-        # 显示最近30张弃牌（每行10张，最多3行）
-        max_show = min(len(all_discards), 60)
-        start_idx = max(0, len(all_discards) - max_show)
-        for i in range(max_show):
-            card = all_discards[start_idx + i]
+        if hasattr(self.engine, 'discard_log') and self.engine.discard_log:
+            ordered = [c for c in self.engine.discard_log if c.id in active_ids]
+        else:
+            ordered = []
+            for p in self.engine.players:
+                ordered.extend(p.discard_pile)
+        
+        for i, card in enumerate(ordered):
             cx = 310 + (CARD_W + 2) * (i % 20)
             cy = 310 + (CARD_H + 2) * (i // 20)
             card.show(self.screen, cx, cy)
         
-        total_discard = len(all_discards)
+        total_discard = len(ordered)
         if self.font_small:
             text = self.font_small.render(f"弃牌: {total_discard}", True, (180, 180, 160))
             self.screen.blit(text, (310, 310 + (CARD_H + 2) * 3 + 5))
@@ -1116,44 +1109,44 @@ class GameBridge:
             meld_type = meld.meld_type.name
             for card in meld.cards:
                 card.show(self.screen, x, y, self.show_card_labels)
-                # 操作标记（根据meld_type，在牌面左上角）
-                if self.font_small:
-                    tag_name = ""
-                    tag_color = (200, 200, 200)
-                    if meld_type == "PEN":
-                        tag_name = "碰"
-                        tag_color = (80, 160, 255)
-                    elif meld_type == "ZHAO":
-                        tag_name = "招"
-                        tag_color = (80, 255, 80)
-                    elif meld_type == "FAN":
-                        tag_name = "泛"
-                        tag_color = (255, 160, 80)
-                    if tag_name:
-                        t = self.font_small.render(tag_name, True, (255, 255, 255))
-                        tw, th = t.get_size()
-                        pygame.draw.rect(self.screen, (*tag_color, 200),
-                                         (x + 2, y + 2, tw + 4, th + 2), border_radius=3)
-                        self.screen.blit(t, (x + 4, y + 3))
+                # 操作标记（只显示在被碰/招/泛的旁家出牌上）
+                if self.font_small and card.tag:
+                    ts = card._tag_surfs.get(card.tag)
+                    if ts:
+                        self.screen.blit(ts, (x + 2, y + 2))
                 x += 34
             x += 8
-        # 暗牌（扎牌）- 用牌背显示
+        # 暗牌（非扎/穿牌的坎牌用牌背显示）
         if player.hidden_melds:
-            x += 10  # 与明牌隔开
-            for meld in player.hidden_melds:
-                for card in meld.cards:
-                    if self.card_back:
-                        self.screen.blit(self.card_back, (x, y))
-                    x += 34
-                x += 8
+            has_other = any(m.meld_type not in (MeldType.ZHA, MeldType.CHUAN) for m in player.hidden_melds)
+            if has_other:
+                x += 10
+                for meld in player.hidden_melds:
+                    if meld.meld_type not in (MeldType.ZHA, MeldType.CHUAN):
+                        for card in meld.cards:
+                            if self.card_back:
+                                self.screen.blit(self.card_back, (x, y))
+                            x += 34
+                        x += 8
 
     def _draw_hands(self):
-        """庄家手牌区"""
+        """庄家手牌区（含扎牌/穿牌）"""
         player = self._get_player_by_seat(0)
         pos = PLAYER_POS['Zplayer']
         
+        # 收集所有要显示的牌：手牌 + 扎/穿牌的牌
+        all_cards = list(player.hand_cards)
+        hidden_meld_cards = []  # (card, meld_type)
+        for meld in player.hidden_melds:
+            if meld.meld_type in (MeldType.ZHA, MeldType.CHUAN):
+                for card in meld.cards:
+                    hidden_meld_cards.append((card, meld.meld_type))
+        all_cards.extend([c for c, _ in hidden_meld_cards])
+        
         # 手牌区背景面板
-        self._draw_panel(pos[0], pos[1], pos[2], pos[3], (0,0,0,100), (218, 184, 11, 60))
+        total_cards = len(all_cards)
+        panel_w = max(pos[2], total_cards * 38 + 20)
+        self._draw_panel(pos[0], pos[1], panel_w, pos[3], (0,0,0,100), (218, 184, 11, 60))
         
         # 提示文字
         if self.font_small:
@@ -1168,16 +1161,37 @@ class GameBridge:
             self.human_waiting
         )
         
-        for i, card in enumerate(player.hand_cards):
+        hm_card_ids = {c.id for c, _ in hidden_meld_cards}
+        for i, card in enumerate(all_cards):
             px = pos[0] + 10 + GAP_H * (i % 26)
             py = pos[1] + 30 + GAP_V * (i // 26)
-            # 高亮：选中牌 或 刚摸到的牌
-            is_drawn = (is_human_self_check and card.id == self.last_drawn_card_id)
-            if card.id == self.selected_card_id or is_drawn:
-                card.show_highlight(self.screen, px, py)
-                pygame.draw.rect(self.screen, (218, 184, 11), (px-1, py-1, CARD_W+2, CARD_H+2), 2)
-            else:
+            is_hidden_meld = card.id in hm_card_ids
+            
+            if is_hidden_meld:
+                # 扎/穿牌 - 正常显示牌面 + 锁定遮罩
                 card.show(self.screen, px, py)
+                # 半透明锁定遮罩（表示不可打出）
+                lock_surf = pygame.Surface((CARD_W, CARD_H), pygame.SRCALPHA)
+                lock_surf.fill((100, 100, 100, 40))
+                self.screen.blit(lock_surf, (px, py))
+                # 扎/穿标签
+                meld_type = None
+                for c, mt in hidden_meld_cards:
+                    if c.id == card.id:
+                        meld_type = mt
+                        break
+                if meld_type and self.font_small:
+                    tag_name = "扎" if meld_type == MeldType.ZHA else "穿"
+                    ts = card._tag_surfs.get(tag_name)
+                    if ts:
+                        self.screen.blit(ts, (px + 2, py + 2))
+            else:
+                is_drawn = (is_human_self_check and card.id == self.last_drawn_card_id)
+                if card.id == self.selected_card_id or is_drawn:
+                    card.show_highlight(self.screen, px, py)
+                    pygame.draw.rect(self.screen, (218, 184, 11), (px-1, py-1, CARD_W+2, CARD_H+2), 2)
+                else:
+                    card.show(self.screen, px, py)
             card.pos_in_hand = i
             card.rect = pygame.Rect(px, py, CARD_W, CARD_H)
 
@@ -1246,6 +1260,77 @@ class GameBridge:
 
 
 
+    def _check_ting(self):
+        """查听牌（F键）"""
+        from hua_pai_game_core.analyzer import check_ting
+        player = self.engine.players[0]
+        result = check_ting(player.get_hand_for_analysis())
+        self.ting_data = result
+        self.show_ting_info = not self.show_ting_info
+
+    def _show_settle(self):
+        """显示结算（T键）"""
+        self.settle_data = self.engine.settle()
+        self.show_settle = not self.show_settle
+
+    def _draw_ting_panel(self):
+        if not self.ting_data: return
+        d = self.ting_data
+        W, H = 1280, 720
+        pw, ph = 320, 260
+        px, py = (W-pw)//2, (H-ph)//2
+        self._draw_panel(px, py, pw, ph, (0,0,0,200), (60,60,60,50))
+        y = py + 10
+        if not d.get("is_ting"):
+            self.screen.blit(self.font_small.render("未听牌",True,(200,200,200)), (px+20, y))
+            return
+        items = [f"听牌: {d.get('ting_type','未知')}", f"最佳胡数: {d['best_score']} 胡"]
+        if d.get("zhu_jing"): items.append(f"主精: {d['zhu_jing']}")
+        s = d['best_score']
+        if s >= 17:
+            items.append(f"得分: {3+max(0,(s-21-1)//5+1)} 分")
+        for line in items:
+            self.screen.blit(self.font_medium.render(line,True,(255,255,200)), (px+20, y))
+            y += 28
+        if d.get("best_melds"):
+            y += 5
+            self.screen.blit(self.font_small.render("牌型:",True,(200,200,200)), (px+20, y))
+            y += 20
+            for meld in d["best_melds"]:
+                cs = "".join(c.get("char","?") for c in meld.get("cards",[]))
+                self.screen.blit(self.font_small.render(f"[{cs}]",True,(180,255,180)), (px+30, y))
+                y += 18
+        self.screen.blit(self.font_small.render("F键关闭",True,(150,150,150)), (px+pw-80, py+ph-25))
+
+    def _draw_settle_panel(self):
+        if not self.settle_data: return
+        d = self.settle_data
+        W, H = 1280, 720
+        pw, ph = 400, 320
+        px, py = (W-pw)//2, (H-ph)//2
+        self._draw_panel(px, py, pw, ph, (0,0,0,200), (60,60,60,50))
+        y = py + 10
+        self.screen.blit(self.font_medium.render("本局结算",True,(255,255,200)), (px+pw//2-40, y))
+        y += 35
+        wi = d.get("winner")
+        for txt, c in [(f"结果: {d.get('win_type','黄庄')}",(200,255,200)),
+                       (f"赢家: {self._get_seat_label(wi) if wi is not None else '无'}",(200,255,200))]:
+            self.screen.blit(self.font_small.render(txt,True,c), (px+20, y)); y += 22
+        for pid, sc in d.get("scores",{}).items():
+            self.screen.blit(self.font_small.render(f"{self._get_seat_label(pid)}: {sc} 分",True,(200,200,200)), (px+20, y))
+            y += 22
+        nd = d.get("next_dealer")
+        if nd is not None:
+            self.screen.blit(self.font_small.render(f"下局庄家: {self._get_seat_label(nd)}",True,(200,200,255)), (px+20, y))
+            y += 22
+        y += 5
+        for p in self.engine.players:
+            cs = " ".join(c.name for c in p.hand_cards[:12])
+            if len(p.hand_cards) > 12: cs += "..."
+            self.screen.blit(self.font_small.render(f"{self._get_seat_label(p.id)}: {cs}",True,(180,180,180)), (px+15, y))
+            y += 16
+        self.screen.blit(self.font_small.render("T键关闭",True,(150,150,150)), (px+pw-80, py+ph-25))
+
     def _draw_game_over(self):
         """游戏结束遮罩"""
         if not self.font_large:
@@ -1298,7 +1383,10 @@ class GameBridge:
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_l:
                     self.show_card_labels = not self.show_card_labels
-                return
+                if event.key == pygame.K_f:
+                    self._check_ting()
+                if event.key == pygame.K_t:
+                    self._show_settle()
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_r and self.game_over_flag:
                     self.start_game()

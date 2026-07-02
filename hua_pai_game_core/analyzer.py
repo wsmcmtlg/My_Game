@@ -439,14 +439,16 @@ def check_hu_with_card(hand_cards: list[Card], new_card: Card) -> dict:
     all_cards = hand_cards + [new_card]
     return check_hu_direct(all_cards)
 
-def check_hu_direct(cards: list[Card]) -> dict:
+def check_hu_direct(cards: list[Card], melds_needed: int = 8) -> dict:
     """
     检查是否真正胡牌。
-    条件：26张牌必须完整组成8组型牌+1对眼。
-    优化：含赖子通配支持。
+    条件：手牌必须完整组成 melds_needed 组型牌 + 1对眼。
+    melds_needed: 还需要组成的牌组数（明牌碰/招/泛已占一部分）
     """
     total = len(cards)
-    if total != 26:
+    # 需要的牌数 = melds_needed * 3 + 2(眼)
+    needed = melds_needed * 3 + 2
+    if total != needed:
         return {"is_ting": False, "ting_type": None, "best_score": 0,
                 "zhu_jing": None, "best_melds": []}
 
@@ -467,7 +469,7 @@ def check_hu_direct(cards: list[Card]) -> dict:
                 continue
             remaining_cards.append(c)
 
-        melds_list = _can_form_melds(remaining_cards, 8)
+        melds_list = _can_form_melds(remaining_cards, melds_needed)
         for melds in melds_list:
             zj, score = find_best_zhu_jing(melds)
             if score >= 17 and score > best_result["best_score"]:
